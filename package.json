@@ -1,0 +1,23 @@
+{
+  "name": "tienda-virtual",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.1.2",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "tsc && vite build",
+    "typecheck": "tsc --noEmit",
+    "lint": "tsc --noEmit",
+    "set-admin": "node scripts/setAdmin.cjs"
+  },
+  "dependencies": {
+    "firebase": "^12.0.0",
+    "lit": "^3.3.0"
+  },
+  "devDependencies": {
+    "firebase-admin": "^13.10.0",
+    "typescript": "^5.9.3",
+    "vite": "^7.1.12"
+  }
+}

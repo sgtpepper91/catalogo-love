@@ -1,0 +1,27 @@
+{
+  "ropa": {
+    "name": "Ropa",
+    "order": 1,
+    "active": true
+  },
+  "zapatos": {
+    "name": "Zapatos",
+    "order": 2,
+    "active": true
+  },
+  "bolsas": {
+    "name": "Bolsas",
+    "order": 3,
+    "active": true
+  },
+  "perfumes": {
+    "name": "Perfumes",
+    "order": 4,
+    "active": true
+  },
+  "accesorios": {
+    "name": "Accesorios",
+    "order": 5,
+    "active": true
+  }
+}

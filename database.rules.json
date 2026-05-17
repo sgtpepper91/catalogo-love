@@ -1,0 +1,24 @@
+{
+  "rules": {
+    "categories": {
+      ".read": true,
+      ".write": "auth != null && auth.token.admin === true",
+      "$categoryId": {
+        ".validate": "newData.hasChildren(['name', 'order', 'active'])"
+      }
+    },
+    "products": {
+      ".read": "auth != null && auth.token.admin === true || (query.orderByChild === 'visible' && query.equalTo === true)",
+      ".write": "auth != null && auth.token.admin === true",
+      ".indexOn": ["visible", "categoryId", "featured", "updatedAt"],
+      "$productId": {
+        ".read": "auth != null && auth.token.admin === true || data.child('visible').val() === true",
+        ".validate": "newData.hasChildren(['name', 'categoryId', 'price', 'currency', 'available', 'visible', 'featured', 'attributes', 'imageIds', 'createdAt', 'updatedAt'])"
+      }
+    },
+    "$other": {
+      ".read": false,
+      ".write": false
+    }
+  }
+}
