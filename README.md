@@ -57,17 +57,19 @@ Para incorporar un respaldo del inventario anterior, revisa primero la simulaci�
 
 El trabajo diario parte de `develop`, la rama predeterminada. Abre los pull requests de cambios hacia esa rama. Para publicar, revisa la vista previa y abre un pull request de `develop` a `main`. Conserva el historial al integrar las dos ramas.
 
+GitHub exige un pull request para integrar a `main`, incluso a los administradores. La rama de origen debe estar actualizada con `main` y pasar la comprobación «Compilación y pruebas». No se exige la aprobación de otra persona. Los pushes forzados y la eliminación de `main` están bloqueados.
+
 | Evento | Qué ejecuta [GitHub Actions](https://github.com/sgtpepper91/catalogo-love/actions) |
 | --- | --- |
 | Pull request a `develop` o `main` | Valida los workflows, instala con archivos de bloqueo, compila y ejecuta pruebas unitarias, emuladores y Chrome sin credenciales de despliegue. |
-| Push a `develop` | Tras validar, publica el sitio en el canal `develop` de Firebase Hosting. La URL aparece en el registro del despliegue y caduca 30 días después de la última publicación. |
+| Push a `develop` | Tras validar, publica el sitio en el canal `develop` de Firebase Hosting. Omite cambios exclusivos de Markdown o `.github/`. La URL aparece en el registro del despliegue y caduca 30 días después de la última publicación. |
 | Push a `main` con cambios del sitio | Publica la compilación verificada en producción y después crea una etiqueta UTC `vAAAAMMDDhhmmss` para el commit publicado. Cambios exclusivos de documentación o workflows no publican el sitio. |
 
-La [vista previa de develop](https://tienda-virtual-68d1a--develop-7ebwyxf0.web.app/) consulta el catálogo real de `tienda-virtual-68d1a`. El workflow no añade el dominio temporal a los orígenes autorizados para iniciar sesión con Google. Prueba ventas, devoluciones y cambios de inventario en los emuladores para evitar afectar el negocio. La separación entre ramas es una convención del equipo mientras GitHub no permita activar reglas de protección en este repositorio privado.
+La [vista previa de develop](https://tienda-virtual-68d1a--develop-7ebwyxf0.web.app/) consulta el catálogo real de `tienda-virtual-68d1a`. El workflow no añade el dominio temporal a los orígenes autorizados para iniciar sesión con Google. Prueba ventas, devoluciones y cambios de inventario en los emuladores para evitar afectar el negocio.
 
 Los parámetros `VITE_*` de `.env.example` se configuran en los secretos de Actions y se incorporan al sitio público. Solo los flujos de push de Hosting pueden solicitar credenciales temporales mediante OpenID Connect. Ambos usan la misma identidad de publicación, por lo que los cambios en `.github/` requieren especial revisión. No se necesita la clave administrativa en GitHub.
 
-El workflow de seguridad informa sobre las dependencias en cada push a estas ramas, en los pull requests y semanalmente. Los avisos se muestran en el resumen sin bloquear el despliegue. Activa la variable `ENABLE_CODEQL=true` únicamente si el repositorio privado tiene habilitado GitHub Code Security.
+El workflow de seguridad ejecuta CodeQL para JavaScript, TypeScript y GitHub Actions e informa sobre las dependencias en cada push a estas ramas, en los pull requests y semanalmente. Los avisos de dependencias se muestran en el resumen sin bloquear el despliegue.
 
 ## Cambios del backend
 
