@@ -72,6 +72,31 @@ test('evita ajustes obsoletos, ventas sin cliente y precios manipulados', () => 
   assert.throws(() => command(shop, 'sale', { items: [{ ...line, price: 0 }] }), /precio/);
   assert.throws(() => command(shop, 'sale', { items: [line, line] }), /insuficientes/);
 });
+test('registra un saldo inicial privado y permite abonarlo sin generar una venta', () => {
+  const before = setup();
+  const data = { name: 'Elena', openingBalance: 12345 };
+  const type = 'customerWithOpeningBalance';
+  let shop = command(before, type, data, 'elena');
+
+  assert.equal(shop.private.customers.c.balance, 0);
+  assert.equal(shop.private.customers.elena.balance, 12345);
+  assert.deepEqual(shop.private.openingBalances, {
+    elena: { at: 1, uid: 'admin', customerId: 'elena', amount: 12345 },
+  });
+  assert.deepEqual(shop.private.sales, before.private.sales);
+  assert.deepEqual(shop.private.inventoryMovements, before.private.inventoryMovements);
+  assert.deepEqual(shop.public, before.public);
+  assert.deepEqual(command(shop, type, data, 'elena'), shop);
+  for (const invalid of [-1, 1.5, '200']) {
+    assert.throws(() => command(before, type, { ...data, openingBalance: invalid }), /importe/);
+  }
+  assert.throws(() => command(shop, type, { ...data, id: 'elena', version: 1 }), /dar de alta/);
+
+  shop = command(shop, 'payment', { customerId: 'elena', amount: 2345 });
+  shop = command(shop, 'customer', { id: 'elena', version: 1, name: 'Elena García' });
+  assert.equal(shop.private.customers.elena.balance, 10000);
+  assert.equal(shop.private.openingBalances.elena.amount, 12345);
+});
 test('importa historial, comprueba saldos y duplicados', () => {
   const legacy = {
     clientes: [{ nombreCliente: 'Ana', numCliente: 1, acumuladoCliente: 7 }],

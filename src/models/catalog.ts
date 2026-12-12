@@ -62,6 +62,7 @@ export interface Shop {
   products?: Dict<Product>;
   categories?: Dict<Category & RecordInfo & { active: boolean }>;
   customers?: Dict<Customer>;
+  openingBalances?: Dict<Movement & { amount: number }>;
   sales?: Dict<Sale>;
   payments?: Dict<Movement & { amount: number }>;
   returns?: Dict<

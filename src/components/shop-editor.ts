@@ -32,7 +32,7 @@ const field = (
       type=${type === 'money' ? 'number' : type}
       value=${value}
       ?required=${required}
-      min=${type === 'money' && name !== 'cost' ? 0.01 : 0}
+      min=${type === 'money' && (name === 'price' || name === 'amount') ? 0.01 : 0}
       step=${type === 'money' ? '0.01' : '1'}
       maxlength="150"
   /></label>`;
@@ -138,7 +138,19 @@ export class ShopEditor extends View {
       }
       case 'customer': {
         const c = db.customers?.[id];
-        return html`${field('Nombre', 'name', c?.name, 'text', true)}${field('Teléfono', 'phone', c?.phone, 'tel')}${field('Correo electrónico', 'email', c?.email, 'email')}`;
+        return html`
+          ${field('Nombre', 'name', c?.name, 'text', true)}
+          ${field('Teléfono', 'phone', c?.phone, 'tel')}
+          ${field('Correo electrónico', 'email', c?.email, 'email')}
+          ${
+            id
+              ? nothing
+              : html`
+                  ${field('Saldo pendiente de compras anteriores (MXN)', 'openingBalance', '', 'money')}
+                  <small>Es opcional. Déjalo vacío si el cliente no tiene saldo pendiente.</small>
+                `
+          }
+        `;
       }
       case 'product':
         return this.productForm();
@@ -348,13 +360,16 @@ ${p?.description || ''}</textarea>
     const cents = (k: string) => Math.round(Number(value(k)) * 100);
     const base = { id, name: value('name'), archived: f.has('archived') };
     switch (type) {
-      case 'customer':
+      case 'customer': {
+        const openingBalance = id ? 0 : cents('openingBalance');
         return {
           ...base,
           version: db.customers?.[id]?.version ?? 0,
           phone: value('phone'),
           email: value('email'),
+          ...(openingBalance ? { openingBalance } : {}),
         };
+      }
       case 'category':
         return {
           ...base,
@@ -428,7 +443,8 @@ ${p?.description || ''}</textarea>
       const signature = JSON.stringify(data);
       if (this.last !== signature) this.request = uid();
       this.last = signature;
-      await submit(this.config.type, data, this.request);
+      const type = 'openingBalance' in data ? 'customerWithOpeningBalance' : this.config.type;
+      await submit(type, data, this.request);
       this.dispatchEvent(new CustomEvent('saved', { detail: 'Cambios guardados correctamente.' }));
     } catch (error) {
       this.error = error instanceof Error ? error.message : 'No se pudo guardar.';
