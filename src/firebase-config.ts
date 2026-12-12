@@ -13,6 +13,17 @@ const firebaseConfig: FirebaseOptions = {
   appId: import.meta.env.VITE_FIREBASE_APP_ID,
 };
 
+if (import.meta.env.MODE === 'emulator')
+  Object.assign(firebaseConfig, {
+    projectId: 'demo-tienda',
+    databaseURL: 'https://demo-tienda-default-rtdb.firebaseio.com',
+    storageBucket: 'demo-tienda.appspot.com',
+    apiKey: 'demo-key',
+    authDomain: 'demo-tienda.firebaseapp.com',
+    appId: 'demo',
+    messagingSenderId: '1234',
+  });
+
 const requiredConfigKeys = [
   'apiKey',
   'authDomain',
@@ -37,3 +48,13 @@ export const app: FirebaseApp | undefined = isFirebaseConfigured
 export const auth: Auth | undefined = app ? getAuth(app) : undefined;
 export const database: Database | undefined = app ? getDatabase(app) : undefined;
 export const storage: FirebaseStorage | undefined = app ? getStorage(app) : undefined;
+
+import { connectAuthEmulator } from 'firebase/auth';
+import { connectDatabaseEmulator } from 'firebase/database';
+import { connectStorageEmulator } from 'firebase/storage';
+export const emulate = import.meta.env.MODE === 'emulator';
+if (emulate && auth && database && storage) {
+  connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+  connectDatabaseEmulator(database, '127.0.0.1', 9000);
+  connectStorageEmulator(storage, '127.0.0.1', 9199);
+}

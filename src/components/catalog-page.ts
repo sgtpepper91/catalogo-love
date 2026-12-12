@@ -1,454 +1,192 @@
-import { LitElement, css, html } from 'lit';
+import { html, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
-import { isFirebaseConfigured, missingFirebaseConfigKeys } from '../firebase-config';
-import type { Category, Product } from '../models/catalog';
-import { getCategories } from '../services/categoryService';
-import { getProducts } from '../services/productService';
-import './product-card';
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  ChevronRight,
+  Check,
+  MessageCircle,
+  Search,
+  Star,
+  LayoutGrid,
+  Shirt,
+  Footprints,
+  ShoppingBag,
+  Flower2,
+  Gem,
+  Tag,
+  X,
+} from 'lucide';
+import { View, logo, state as notice, photo, icon } from './ui';
+import { subscribe } from '../services/shop';
+import type { Catalog, PublicProduct } from '../models/catalog';
+import { money, normalize } from '../utils/formatters';
+
+const phone = import.meta.env.VITE_WHATSAPP_NUMBER?.replace(/\D/g, '');
+const symbols: Record<string, typeof Tag> = {
+  ropa: Shirt,
+  zapatos: Footprints,
+  bolsas: ShoppingBag,
+  perfumes: Flower2,
+  accesorios: Gem,
+};
+const contact = (p?: PublicProduct, id?: string) =>
+  phone
+    ? html`<a
+        class=${p ? 'button' : 'button outline'}
+        target="_blank"
+        rel="noopener noreferrer"
+        href=${'https://wa.me/' + phone + '?text=' + encodeURIComponent(p ? 'Hola, me interesa ' + p.name + '. ¿Me das más información? ' + location.origin + '/products/' + id : 'Hola, me gustaría consultar el catálogo de Tienda LoVe.')}
+      >
+        ${icon(MessageCircle, 19)}${p ? 'Consultar por WhatsApp' : 'WhatsApp'}</a
+      >`
+    : nothing;
 
 @customElement('catalog-page')
-export class CatalogPage extends LitElement {
-  @state()
-  private categories: Category[] = [];
-
-  @state()
-  private products: Product[] = [];
-
-  @state()
-  private selectedCategoryId = '';
-
-  @state()
-  private searchText = '';
-
-  @state()
-  private availableOnly = false;
-
-  @state()
-  private isLoading = true;
-
-  @state()
-  private errorMessage = '';
-
-  static styles = css`
-    :host {
-      display: block;
-      min-height: 100vh;
-      color: #17211d;
-      background: #f7f8f4;
-    }
-
-    header {
-      border-bottom: 1px solid #dde4dc;
-      background: rgba(247, 248, 244, 0.94);
-    }
-
-    .nav {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 20px;
-      width: min(1180px, calc(100% - 32px));
-      margin: 0 auto;
-      padding: 18px 0;
-    }
-
-    .brand {
-      color: #17211d;
-      font-size: 1.05rem;
-      font-weight: 800;
-      letter-spacing: 0;
-      text-decoration: none;
-    }
-
-    .admin-link {
-      border: 1px solid #bdc8bf;
-      border-radius: 8px;
-      padding: 9px 12px;
-      color: #314139;
-      font-size: 0.9rem;
-      font-weight: 700;
-      text-decoration: none;
-      white-space: nowrap;
-    }
-
-    main {
-      width: min(1180px, calc(100% - 32px));
-      margin: 0 auto;
-      padding: 44px 0 64px;
-    }
-
-    .hero {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(280px, 380px);
-      gap: 32px;
-      align-items: end;
-      margin-bottom: 32px;
-    }
-
-    h1 {
-      max-width: 760px;
-      margin: 0 0 14px;
-      color: #17211d;
-      font-size: clamp(2.35rem, 6vw, 4.75rem);
-      line-height: 0.98;
-      letter-spacing: 0;
-    }
-
-    .intro {
-      max-width: 680px;
-      margin: 0;
-      color: #4d5c54;
-      font-size: 1.05rem;
-      line-height: 1.65;
-    }
-
-    .notice {
-      border: 1px solid #d5ded4;
-      border-radius: 8px;
-      padding: 18px;
-      background: #ffffff;
-      color: #42524a;
-      font-size: 0.96rem;
-      line-height: 1.5;
-    }
-
-    .notice strong {
-      display: block;
-      margin-bottom: 6px;
-      color: #17211d;
-    }
-
-    .filters {
-      display: grid;
-      grid-template-columns: minmax(220px, 1fr) auto auto;
-      gap: 12px;
-      align-items: center;
-      margin-bottom: 24px;
-    }
-
-    label {
-      display: grid;
-      gap: 6px;
-      color: #526159;
-      font-size: 0.82rem;
-      font-weight: 700;
-    }
-
-    input[type='search'],
-    select {
-      width: 100%;
-      min-height: 44px;
-      border: 1px solid #cbd6cd;
-      border-radius: 8px;
-      padding: 0 12px;
-      background: #ffffff;
-      color: #17211d;
-      font: inherit;
-    }
-
-    .toggle {
-      display: flex;
-      min-height: 44px;
-      align-items: center;
-      gap: 8px;
-      align-self: end;
-      border: 1px solid #cbd6cd;
-      border-radius: 8px;
-      padding: 0 12px;
-      background: #ffffff;
-      color: #314139;
-      font-size: 0.9rem;
-      font-weight: 700;
-    }
-
-    .summary {
-      margin: 0 0 18px;
-      color: #64736b;
-      font-size: 0.95rem;
-    }
-
-    .section-title {
-      margin: 30px 0 14px;
-      color: #17211d;
-      font-size: 1.35rem;
-      line-height: 1.2;
-      letter-spacing: 0;
-    }
-
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-      gap: 18px;
-    }
-
-    .state {
-      border: 1px solid #d8e1d9;
-      border-radius: 8px;
-      padding: 28px;
-      background: #ffffff;
-      color: #526159;
-    }
-
-    .state strong {
-      display: block;
-      margin-bottom: 6px;
-      color: #17211d;
-      font-size: 1.1rem;
-    }
-
-    @media (max-width: 760px) {
-      .hero {
-        grid-template-columns: 1fr;
-      }
-
-      .filters {
-        grid-template-columns: 1fr;
-      }
-
-      .toggle {
-        align-self: auto;
-      }
-    }
-  `;
-
+export class CatalogPage extends View {
+  @state() private data?: Catalog;
+  @state() private failed = false;
+  @state() private category = '';
+  @state() private query = '';
+  @state() private only = false;
+  private stop?: () => void;
   connectedCallback() {
     super.connectedCallback();
-    void this.loadCatalog();
+    this.stop = subscribe<Catalog>(
+      'public',
+      (data) => (this.data = data),
+      () => (this.failed = true),
+    );
   }
-
+  disconnectedCallback() {
+    this.stop?.();
+    super.disconnectedCallback();
+  }
   render() {
-    return html`
-      <header>
-        <nav class="nav" aria-label="Navegacion principal">
-          <a class="brand" href="/">Catalogo Familiar</a>
-          <a class="admin-link" href="/admin/login">Admin</a>
-        </nav>
+    return html`<header class="public-head">
+        <div class="wrap row apart">${logo()}${contact()}</div>
       </header>
-      <main>
-        <section class="hero">
-          <div>
-            <h1>Productos disponibles para consulta</h1>
-            <p class="intro">
-              Revisa ropa, zapatos, bolsas, perfumes y accesorios disponibles. Las
-              ventas se realizan personalmente, asi que este catalogo sirve para
-              conocer opciones y precios antes de preguntar por el producto.
-            </p>
-          </div>
-          <aside class="notice">
-            <strong>Venta personal</strong>
-            Este sitio no maneja carrito ni pagos en linea. Confirma disponibilidad
-            directamente con la tienda antes de apartar o comprar.
-          </aside>
-        </section>
-        ${this.renderContent()}
+      <main class="wrap storefront">
+        ${this.failed ? notice('No se pudo cargar el catálogo.', 'Revisa tu conexión e inténtalo de nuevo.') : this.data ? this.catalog(this.data) : notice('Cargando catálogo…')}
       </main>
-    `;
+      <footer class="wrap">Tienda LoVe · Precios en pesos mexicanos · Venta presencial</footer>`;
   }
-
-  private renderContent() {
-    if (!isFirebaseConfigured) {
-      return html`
-        <div class="state">
-          <strong>Falta configurar Firebase</strong>
-          Completa estas variables: ${missingFirebaseConfigKeys.join(', ')}.
-        </div>
-      `;
+  private catalog({ products = {}, categories = {} }: Catalog) {
+    if (location.pathname.startsWith('/products/')) {
+      const id = location.pathname.slice(10);
+      const p = Object.hasOwn(products, id) ? products[id] : null;
+      if (p) document.title = p.name + ' · Tienda LoVe';
+      return html`<a class="back" href="/">${icon(ArrowLeft)} Volver al catálogo</a>
+        ${p ? this.card(id, p, true, true) : notice('Este producto ya no está publicado.')}`;
     }
-
-    if (this.isLoading) {
-      return html`
-        <div class="state">
-          <strong>Cargando catalogo</strong>
-          Consultando productos y categorias disponibles.
-        </div>
-      `;
-    }
-
-    if (this.errorMessage) {
-      return html`
-        <div class="state">
-          <strong>No se pudo cargar el catalogo</strong>
-          ${this.errorMessage}
-        </div>
-      `;
-    }
-
-    const filteredProducts = this.filteredProducts;
-
-    return html`
-      <div class="filters" aria-label="Filtros del catalogo">
-        <label>
-          Buscar producto
-          <input
+    const query = normalize(this.query.trim());
+    const list = Object.entries(products)
+      .filter(
+        ([, p]) =>
+          (!this.category || p.categoryId === this.category) &&
+          (!this.only || p.available) &&
+          normalize(
+            [
+              p.name,
+              p.brand,
+              p.description,
+              p.material,
+              p.scent,
+              ...p.variants.flatMap((v) => [v.color, v.size]),
+            ].join(' '),
+          ).includes(query),
+      )
+      .sort(([, a], [, b]) => Number(b.featured) - Number(a.featured) || b.updatedAt - a.updatedAt);
+    const categoriesList = Object.entries(categories).sort(([, a], [, b]) => a.order - b.order);
+    return html` <div class="intro row apart">
+        <h1>Catálogo</h1>
+        <label class="search"
+          >${icon(Search, 20)}<input
+            aria-label="Buscar productos"
             type="search"
-            .value=${this.searchText}
-            placeholder="Nombre, color, marca..."
-            @input=${this.handleSearchInput}
-          />
-        </label>
-        <label>
-          Categoria
-          <select .value=${this.selectedCategoryId} @change=${this.handleCategoryChange}>
-            <option value="">Todas</option>
-            ${this.activeCategories.map(
-              (category) => html`<option value=${category.id}>${category.name}</option>`,
-            )}
-          </select>
-        </label>
-        <label class="toggle">
-          <input
-            type="checkbox"
-            .checked=${this.availableOnly}
-            @change=${this.handleAvailableOnlyChange}
-          />
-          Solo disponibles
-        </label>
+            placeholder="Buscar producto, marca o color"
+            .value=${this.query}
+            @input=${(e: Event) => (this.query = (e.target as HTMLInputElement).value)}
+        /></label>
       </div>
-      <p class="summary">${this.renderSummary(filteredProducts.length)}</p>
-      ${this.renderProducts(filteredProducts)}
-    `;
+      <div class="tabs" role="group" aria-label="Categorías">
+        ${[['', 'Todo'], ...categoriesList.map(([id, c]) => [id, c.name])].map(([id, name]) => html`<button class="chip" aria-pressed=${this.category === id} @click=${() => (this.category = id)}>${icon(id ? symbols[id] || Tag : LayoutGrid, 17)}${name}</button>`)}
+      </div>
+      <div class="row apart results">
+        <span aria-live="polite">${list.length} ${list.length === 1 ? 'producto' : 'productos'}</span>
+        <label class="check"
+          ><input type="checkbox" .checked=${this.only} @change=${() => (this.only = !this.only)} /> Solo
+          disponibles</label
+        >
+      </div>
+      ${
+        list.length
+          ? html`<div class=${list.length === 1 ? 'single' : 'product-grid'}>
+              ${list.map(([id, p]) => this.card(id, p, list.length === 1, false))}
+            </div>`
+          : html`<div class="empty">
+              No encontramos productos para esta búsqueda.<br /><button
+                class="outline"
+                @click=${() => {
+                  this.only = false;
+                  this.query = '';
+                  this.category = '';
+                }}
+              >
+                ${icon(X)} Limpiar filtros
+              </button>
+            </div>`
+      }`;
   }
-
-  private renderProducts(products: Product[]) {
-    if (products.length === 0) {
-      return html`
-        <div class="state">
-          <strong>No hay productos para mostrar</strong>
-          Ajusta los filtros o agrega productos desde el administrador.
+  private card(id: string, p: PublicProduct, wide: boolean, detail: boolean) {
+    const url = '/products/' + id;
+    return html`<article class=${'product panel ' + (wide ? 'wide' : '')}>
+      <a class="visual" href=${detail ? nothing : url} aria-label=${p.name}
+        >${photo(id, p)}
+        ${p.featured ? html`<span class="featured">${icon(Star, 15)} Destacado</span>` : nothing}
+      </a>
+      <div class="info">
+        <div class="eyebrow">
+          ${this.data?.categories?.[p.categoryId]?.name}${p.brand ? ' · ' + p.brand : ''}
         </div>
-      `;
-    }
-
-    if (this.hasActiveFilters) {
-      return html`
-        <section class="grid" aria-label="Productos filtrados">
-          ${products.map((product) => this.renderProductCard(product))}
-        </section>
-      `;
-    }
-
-    const featuredProducts = products.filter((product) => product.featured);
-    const regularProducts = products.filter((product) => !product.featured);
-
-    return html`
-      ${featuredProducts.length > 0
-        ? html`
-            <h2 class="section-title">Destacados</h2>
-            <section class="grid" aria-label="Productos destacados">
-              ${featuredProducts.map((product) => this.renderProductCard(product))}
-            </section>
-          `
-        : null}
-      ${regularProducts.length > 0
-        ? html`
-            <h2 class="section-title">
-              ${featuredProducts.length > 0 ? 'Mas productos' : 'Productos'}
-            </h2>
-            <section class="grid" aria-label="Productos">
-              ${regularProducts.map((product) => this.renderProductCard(product))}
-            </section>
-          `
-        : null}
-    `;
-  }
-
-  private renderProductCard(product: Product) {
-    return html`
-      <product-card
-        .product=${product}
-        .category=${this.categoryById.get(product.categoryId)}
-      ></product-card>
-    `;
-  }
-
-  private get activeCategories() {
-    return this.categories.filter((category) => category.active);
-  }
-
-  private get categoryById() {
-    return new Map(this.categories.map((category) => [category.id, category]));
-  }
-
-  private get filteredProducts() {
-    const searchText = this.searchText.trim().toLowerCase();
-
-    return this.products.filter((product) => {
-      if (this.selectedCategoryId && product.categoryId !== this.selectedCategoryId) {
-        return false;
-      }
-
-      if (this.availableOnly && !product.available) {
-        return false;
-      }
-
-      if (!searchText) {
-        return true;
-      }
-
-      return [
-        product.name,
-        product.description,
-        product.attributes.brand,
-        product.attributes.color,
-        product.attributes.size,
-        product.attributes.material,
-        product.attributes.scent,
-      ]
-        .filter(Boolean)
-        .join(' ')
-        .toLowerCase()
-        .includes(searchText);
-    });
-  }
-
-  private get hasActiveFilters() {
-    return Boolean(this.selectedCategoryId || this.searchText.trim() || this.availableOnly);
-  }
-
-  private async loadCatalog() {
-    if (!isFirebaseConfigured) {
-      this.isLoading = false;
-      return;
-    }
-
-    this.isLoading = true;
-    this.errorMessage = '';
-
-    try {
-      const [categories, products] = await Promise.all([getCategories(), getProducts()]);
-      this.categories = categories;
-      this.products = products;
-    } catch (error) {
-      this.errorMessage =
-        error instanceof Error ? error.message : 'Ocurrio un error inesperado.';
-    } finally {
-      this.isLoading = false;
-    }
-  }
-
-  private renderSummary(count: number) {
-    if (count === 1) {
-      return '1 producto visible';
-    }
-
-    return `${count} productos visibles`;
-  }
-
-  private handleSearchInput(event: Event) {
-    this.searchText = (event.target as HTMLInputElement).value;
-  }
-
-  private handleCategoryChange(event: Event) {
-    this.selectedCategoryId = (event.target as HTMLSelectElement).value;
-  }
-
-  private handleAvailableOnlyChange(event: Event) {
-    this.availableOnly = (event.target as HTMLInputElement).checked;
-  }
-}
-
-declare global {
-  interface HTMLElementTagNameMap {
-    'catalog-page': CatalogPage;
+        <h2><a href=${detail ? nothing : url}>${p.name}</a></h2>
+        <div class="row">
+          <strong class="price">${money(p.price)}</strong>
+          <span class=${'badge ' + (p.available ? 'good' : '')}>
+            ${p.available ? icon(Check, 14) : nothing}${p.available ? 'Disponible' : 'Agotado'}</span
+          >
+        </div>
+        ${
+          wide
+            ? html`
+                ${p.description ? html`<p>${p.description}</p>` : nothing}
+                <div class="variants">
+                  ${p.variants.map((v) => ([v.size, v.color].some(Boolean) ? html`<span class="badge">${[v.size, v.color].filter(Boolean).join(' · ')}${v.available ? '' : ' · Agotado'}</span>` : nothing))}
+                </div>
+                ${
+                  detail
+                    ? html`<dl>
+                        ${[
+                          ['Aroma', p.scent],
+                          ['Material', p.material],
+                        ].map(([k, v]) =>
+                          v
+                            ? html`<dt>${k}</dt>
+                                <dd>${v}</dd>`
+                            : nothing,
+                        )}
+                      </dl>`
+                    : nothing
+                }
+                <div class="row actions">
+                  ${contact(p, id)}
+                  ${detail ? nothing : html`<a class="link" href=${url}>Ver detalles ${icon(ArrowUpRight, 17)}</a>`}
+                </div>
+                ${detail ? html`<small>Confirma la disponibilidad con la tienda antes de tu visita.</small>` : nothing}
+              `
+            : html`<a class="link" href=${url}>Ver detalles ${icon(ChevronRight, 15)}</a>`
+        }
+      </div>
+    </article>`;
   }
 }

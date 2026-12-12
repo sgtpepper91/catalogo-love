@@ -1,0 +1,133 @@
+import { chromium } from 'playwright';
+import assert from 'node:assert/strict';
+const browser = await chromium.launch({ channel: 'chrome', headless: true });
+const page = await browser.newPage({ viewport: { width: 1366, height: 930 } });
+page.setDefaultTimeout(5500);
+page.on('pageerror', (e) => console.log('page error', e.message));
+page.on('console', (message) => {
+  if (message.type() === 'error') console.log(message.text().slice(0, 200));
+});
+const url = 'http://127.0.0.1:5055';
+const click = async (name) => page.getByRole('button', { name, exact: true }).first().click();
+async function checkLayout() {
+  const brand = page.getByRole('link', { name: 'Tienda LoVe', exact: true });
+  assert.equal(await brand.getAttribute('href'), '/');
+  await page.waitForFunction(() => document.querySelector('.brand img')?.naturalWidth);
+  for (const width of [320, 390, 820, 1366]) {
+    await page.setViewportSize({ width, height: 915 });
+    assert.ok(await page.evaluate(() => document.body.scrollWidth <= window.innerWidth));
+    if (process.env.SCREENSHOTS)
+      await page.screenshot({
+        path:
+          '/private/tmp/tienda-' + (page.url().includes('admin') ? 'admin' : 'catalog') + width + '.png',
+      });
+  }
+}
+try {
+  await page.goto(url);
+  assert.equal(await page.title(), 'Tienda LoVe');
+  await page.getByText('Aqua Deep Blue').first().waitFor();
+  await page.waitForFunction(() => document.querySelector('.photo img')?.naturalWidth);
+  assert.equal(await page.locator('link[rel="icon"]').getAttribute('href'), '/favicon.svg');
+  for (const path of ['/tienda-love-logo.svg', '/tienda-love-logo-claro.svg', '/favicon.svg']) {
+    const response = await page.request.get(url + path);
+    assert.equal(response.status(), 200);
+    assert.match(response.headers()['content-type'], /^image\/svg\+xml/);
+  }
+  await checkLayout();
+  assert.equal(await page.getByText('Admin', { exact: true }).count(), 0);
+  await click('Ropa');
+  await page.getByText('Limpiar filtros').click();
+  await page.getByText('Ver detalles').click();
+  await page.getByText('Volver al catálogo').waitFor();
+  await page.goto(url + '/admin');
+  const p = page.waitForEvent('popup');
+  await click('Continuar con Google');
+  const popup = await p;
+  await popup.waitForLoadState('domcontentloaded');
+  await popup.waitForTimeout(500);
+
+  const email = 'admin@example.test';
+  if (await popup.getByText(email, { exact: true }).count())
+    await popup.getByText(email, { exact: true }).first().click();
+  else {
+    await popup.getByText('Add new account', { exact: false }).first().click();
+    await popup.locator('input').first().fill(email);
+    await popup.getByText('Sign in with Google.com', { exact: true }).click();
+  }
+
+  await page.getByText('Movimientos recientes').waitFor();
+  await checkLayout();
+  const dialog = page.locator('dialog');
+  const field = (name) => dialog.locator('[name="' + name + '"]');
+  const saved = async (label = 'Guardar') => {
+    await click(label);
+    try {
+      await dialog.waitFor({ state: 'detached' });
+    } catch (e) {
+      console.log(await dialog.innerText());
+      throw e;
+    }
+  };
+  await click('Nueva venta');
+  await field('customerId').selectOption('c');
+  await field('method').selectOption('credit');
+  await dialog.locator('.sale-line select').selectOption('p:main');
+  await saved('Confirmar venta');
+  await page.getByText('Venta a crédito', { exact: false }).waitFor();
+  await click('Pagos');
+  await click('Registrar abono');
+  await field('customerId').selectOption('c');
+  await field('amount').fill('700');
+  await saved();
+  await click('Ventas');
+  await page.getByText('Ver venta').click();
+  await click('Devolver');
+  await dialog.locator('input[type=number]').fill('1');
+  await dialog.getByText(/Reembolso.*700/).waitFor();
+  await saved();
+  await click('Devoluciones');
+  await page.getByText('$700.00').first().waitFor();
+  await click('Inventario');
+  await click('Ajustar');
+  await field('mode').selectOption('entry');
+  await field('quantity').fill('3');
+  await field('reason').fill('Reposición');
+  await saved();
+  await page.getByText('Entrada: Reposición').waitFor();
+  await click('Categorías');
+  await click('Nueva categoría');
+  await field('name').fill('Otros');
+  await saved();
+  await click('Clientes');
+  await click('Nuevo cliente');
+  await field('name').fill('Cliente local');
+  await saved();
+  await click('Ana');
+  await page.getByText('Historial de Ana').waitFor();
+  await click('Productos');
+  await click('Editar');
+  await dialog.locator('img').waitFor();
+  await saved();
+  await click('Nuevo producto');
+  await field('name').fill('Blusa');
+  await field('categoryId').selectOption('ropa');
+  await field('price').fill('199.99');
+  await dialog.getByLabel('Talla / medida').fill('M');
+  await click('Agregar variante');
+  await dialog.getByLabel('Talla / medida').last().fill('G');
+  await dialog.getByLabel('Inicial').last().fill('2');
+  await field('visible').check();
+  await saved();
+  await page.getByText('Blusa').waitFor();
+  await click('Salir');
+  await page.getByText('Continuar con Google').waitFor();
+  await page.goto(url);
+  assert.equal(await page.title(), 'Tienda LoVe');
+  await page.getByText('Blusa').waitFor();
+  console.log(
+    'Catálogo, acceso, ventas, abonos, devoluciones, inventario, categorías, clientes y variantes correctos.',
+  );
+} finally {
+  await browser.close();
+}

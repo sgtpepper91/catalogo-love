@@ -1,0 +1,101 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { applyCommand, projectCatalog } from '../functions/shop.js';
+import { prepare } from '../scripts/import.js';
+export const catalog = {
+  categories: { ropa: { name: 'Ropa', active: true, order: 1 } },
+  products: {
+    p: {
+      name: 'Blusa',
+      categoryId: 'ropa',
+      price: 15.5,
+      currency: 'MXN',
+      updatedAt: 2,
+      createdAt: 1,
+      visible: true,
+      available: true,
+      attributes: { size: 'M', color: 'Rojo' },
+      coverImageUrl:
+        'https://firebasestorage.googleapis.com/v0/b/demo/o/products%2Fp%2Fmain.png?token=test',
+    },
+  },
+};
+const command = (shop, type, data, requestId = crypto.randomUUID()) =>
+  applyCommand(
+    structuredClone(shop),
+    { type, data, requestId },
+    'admin',
+    1,
+    JSON.stringify({ type, data }),
+  );
+const line = { productId: 'p', variantId: 'main', quantity: 2, price: 1550 };
+const sale = { items: [line], customerId: 'c', credit: true };
+function setup() {
+  let shop = prepare(catalog).shop;
+  shop = command(shop, 'stock', { ...line, mode: 'count', expected: null, reason: 'Inicial' });
+  return command(shop, 'customer', { name: 'Ana' }, 'c');
+}
+test('migración conserva foto, evita vender sin conteo y separa datos', () => {
+  const { shop, photos } = prepare(catalog);
+  assert.equal(photos[0].path, 'products/p/main.png');
+  assert.equal(shop.public.products.p.photo, photos[0].photo);
+  assert.equal(shop.public.products.p.available, true);
+  assert.throws(() => command(shop, 'sale', { items: [line] }), /conteo/);
+  shop.private.products.p.cost = 100;
+  shop.private.products.p.variants.main.stock = 15;
+  assert.doesNotMatch(JSON.stringify(projectCatalog(shop.private)), /stock|cost|token|balance/);
+  assert.deepEqual(projectCatalog({ ...shop.private, categories: {} }).products, {});
+});
+test('última pieza, reintento idempotente, abono y devoluciones', () => {
+  let shop = command(setup(), 'sale', sale, 's');
+  assert.deepEqual(command(shop, 'sale', sale, 's'), shop);
+  assert.throws(() => command(shop, 'sale', { ...sale, credit: false }, 's'), /duplicada/);
+  assert.throws(() => command(shop, 'sale', sale), /insuficientes/);
+  assert.equal(shop.public.products.p.available, false);
+  assert.equal(shop.private.customers.c.balance, 3100);
+  assert.throws(() => command(shop, 'payment', { customerId: 'c', amount: 3200 }), /supera/);
+  shop = command(shop, 'payment', { customerId: 'c', amount: 2000 });
+  const ret = { saleId: 's', items: [{ index: 0, quantity: 1 }] };
+  shop = command(shop, 'return', ret, 'r');
+  assert.equal(shop.private.customers.c.balance, 0);
+  assert.equal(shop.private.returns.r.refund, 450);
+  assert.equal(shop.public.products.p.available, true);
+  shop = command(shop, 'return', ret, 'r2');
+  assert.equal(shop.private.returns.r2.refund, 1550);
+  assert.throws(() => command(shop, 'return', ret), /excede/);
+  assert.equal(shop.private.products.p.variants.main.stock, 2);
+});
+test('evita ajustes obsoletos, ventas sin cliente y precios manipulados', () => {
+  const shop = setup();
+  assert.throws(() => command(shop, 'stock', { ...line, mode: 'count', expected: 0 }), /cambiaron/);
+  assert.throws(() => command(shop, 'sale', { items: [line], credit: true }), /cliente/);
+  assert.throws(() => command(shop, 'sale', { items: [{ ...line, price: 0 }] }), /precio/);
+  assert.throws(() => command(shop, 'sale', { items: [line, line] }), /insuficientes/);
+});
+test('importa historial, comprueba saldos y duplicados', () => {
+  const legacy = {
+    clientes: [{ nombreCliente: 'Ana', numCliente: 1, acumuladoCliente: 7 }],
+    categoria: [{ id: 1, descripcion: 'Ropa' }],
+    productos: [
+      {
+        claveProd: 1,
+        descripcionProd: 'Blusa',
+        categoria: 1,
+        existencias: 3,
+        costoUnitario: 5,
+        precioUnitario: 10,
+      },
+    ],
+    ventas: [{ numVenta: 1, numCliente: 1, totalVenta: 10, fechaVenta: '2020-01-01 00:00:00.0' }],
+    detalleVentas: [
+      { numVenta: 1, claveProd: 1, detVentaPrecio: 10, detVentaCantidad: 1, detVentaSubtotal: 10 },
+    ],
+    pagos: [{ numCliente: 1, pago: 3, fecha: '2020-01-02 00:00:00.0' }],
+  };
+  const { shop } = prepare(catalog, legacy);
+  assert.equal(shop.private.customers.hl_1.balance, 700);
+  assert.equal(shop.private.sales.hl_1.items[0].price, 1000);
+  assert.throws(() => prepare({ shop }, legacy), /duplicada/);
+  legacy.clientes[0].acumuladoCliente = 0;
+  assert.throws(() => prepare(catalog, legacy), /Saldo/);
+});

@@ -1,64 +1,25 @@
-import { LitElement, css, html } from 'lit';
+import { html } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
-import './admin-products-page';
+import { isFirebaseConfigured } from '../firebase-config';
+import { View, state as notice } from './ui';
 import './catalog-page';
-import './product-detail-page';
 
 @customElement('app-root')
-export class AppRoot extends LitElement {
-  @state()
-  private path = window.location.pathname;
-
-  static styles = css`
-    :host {
-      display: block;
-      min-height: 100vh;
-    }
-
-    .placeholder {
-      display: grid;
-      min-height: 100vh;
-      place-items: center;
-      padding: 32px;
-      color: #17211d;
-      background: #f7f8f4;
-      text-align: center;
-    }
-  `;
-
+export class AppRoot extends View {
+  @state() private loaded = false;
+  @state() private failed = false;
+  private admin = /^\/admin(?:\/|$)/.test(location.pathname);
   connectedCallback() {
     super.connectedCallback();
-    window.addEventListener('popstate', this.handlePopState);
+    if (this.admin && isFirebaseConfigured) {
+      document.title = 'Administración · Tienda LoVe';
+      import('./admin-page').then(() => (this.loaded = true)).catch(() => (this.failed = true));
+    }
   }
-
-  disconnectedCallback() {
-    window.removeEventListener('popstate', this.handlePopState);
-    super.disconnectedCallback();
-  }
-
   render() {
-    if (this.path.startsWith('/admin')) {
-      return html`<admin-products-page></admin-products-page>`;
-    }
-
-    if (this.path.startsWith('/products/')) {
-      return html`
-        <product-detail-page
-          product-id=${decodeURIComponent(this.path.replace('/products/', ''))}
-        ></product-detail-page>
-      `;
-    }
-
+    if (!isFirebaseConfigured || this.failed)
+      return notice('No se pudo iniciar la tienda.', 'Vuelve a cargar la página.');
+    if (this.admin) return this.loaded ? html`<admin-page></admin-page>` : notice('Cargando panel…');
     return html`<catalog-page></catalog-page>`;
-  }
-
-  private handlePopState = () => {
-    this.path = window.location.pathname;
-  };
-}
-
-declare global {
-  interface HTMLElementTagNameMap {
-    'app-root': AppRoot;
   }
 }

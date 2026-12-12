@@ -1,4 +1,5 @@
-const admin = require('firebase-admin');
+const admin = require('firebase-admin/app');
+const { getAuth } = require('firebase-admin/auth');
 
 const args = process.argv.slice(2).filter((arg) => arg !== '--');
 const lookupMode = args[0] === '--email' ? 'email' : 'uid';
@@ -21,10 +22,13 @@ admin.initializeApp({
   credential: admin.credential.applicationDefault(),
 });
 
-admin
-  .auth()
+getAuth()
   [lookupMode === 'email' ? 'getUserByEmail' : 'getUser'](identifier)
-  .then((userRecord) => admin.auth().setCustomUserClaims(userRecord.uid, { admin: true }).then(() => userRecord))
+  .then((userRecord) =>
+    getAuth()
+      .setCustomUserClaims(userRecord.uid, { ...userRecord.customClaims, admin: true })
+      .then(() => userRecord),
+  )
   .then((userRecord) => {
     console.log(
       `Admin claim assigned to ${userRecord.uid} (${userRecord.email ?? 'no email'}) in project ${projectId}.`,
