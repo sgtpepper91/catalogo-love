@@ -1,0 +1,64 @@
+name: Seguridad
+
+on:
+  push:
+    branches: [develop, main]
+  pull_request:
+    branches: [develop, main]
+  schedule:
+    - cron: '21 3 * * 0'
+
+permissions:
+  contents: read
+
+jobs:
+  dependencies:
+    name: Informe de dependencias
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Resumir avisos de la aplicación y las funciones
+        run: |
+          corepack enable pnpm
+          pnpm audit --json > "$RUNNER_TEMP/app.json" || test "$?" = 1
+          npm audit --prefix functions --json > "$RUNNER_TEMP/functions.json" || test "$?" = 1
+          node <<'JS'
+          const fs = require('node:fs');
+          for (const area of ['app', 'functions']) {
+            const report = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + '/' + area + '.json'));
+            const {critical, high, moderate, low} = report.metadata.vulnerabilities;
+            const summary = area + ' · críticas ' + critical + ', altas ' + high + ', moderadas ' + moderate + ', bajas ' + low;
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary + '\n\n');
+            if (critical || high) console.log('::warning::' + summary);
+          }
+          JS
+  codeql:
+    name: CodeQL (${{ matrix.language }})
+    if: github.event.repository.private == false || vars.ENABLE_CODEQL == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [actions, javascript-typescript]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+      - uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4
+        with:
+          category: /language:${{ matrix.language }}

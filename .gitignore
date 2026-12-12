@@ -11,3 +11,7 @@ secrets/
 
 *-debug.log*
 .runtimeconfig.json
+
+# Credenciales temporales de google-github-actions/auth
+gha-creds-*.json
+.firebase-test-*.json

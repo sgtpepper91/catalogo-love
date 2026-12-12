@@ -1,0 +1,30 @@
+name: Firebase Hosting · develop
+
+on:
+  push:
+    branches: [develop]
+
+concurrency:
+  group: hosting-develop
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    uses: ./.github/workflows/firebase-hosting-pull-request.yml
+    secrets: inherit
+  preview:
+    name: Publicar vista previa
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/deploy-hosting
