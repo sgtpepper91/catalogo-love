@@ -1,5 +1,6 @@
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
 const page = await browser.newPage({ viewport: { width: 1366, height: 930 } });
 page.setDefaultTimeout(5500);
@@ -28,11 +29,18 @@ try {
   assert.equal(await page.title(), 'Tienda LoVe');
   await page.getByText('Aqua Deep Blue').first().waitFor();
   await page.waitForFunction(() => document.querySelector('.photo img')?.naturalWidth);
-  assert.equal(await page.locator('link[rel="icon"]').getAttribute('href'), '/favicon.svg');
-  for (const path of ['/tienda-love-logo.svg', '/tienda-love-logo-claro.svg', '/favicon.svg']) {
-    const response = await page.request.get(url + path);
-    assert.equal(response.status(), 200);
-    assert.match(response.headers()['content-type'], /^image\/svg\+xml/);
+  // Vite puede incluir un hash en la URL de la imagen compilada.
+  const favicon = await page.locator('link[rel~="icon"]').evaluate((link) => link.href);
+  assert.equal(new URL(favicon).origin, url);
+  for (const [file, href] of [
+    ['favicon.svg', favicon],
+    ['tienda-love-logo.svg', url + '/tienda-love-logo.svg'],
+    ['tienda-love-logo-claro.svg', url + '/tienda-love-logo-claro.svg'],
+  ]) {
+    const response = await page.request.get(href, { maxRedirects: 0 });
+    assert.equal(response.status(), 200, href);
+    assert.match(response.headers()['content-type'], /^image\/svg\+xml/, href);
+    assert.deepEqual(await response.body(), readFileSync('public/' + file), file);
   }
   await checkLayout();
   assert.equal(await page.getByText('Admin', { exact: true }).count(), 0);
