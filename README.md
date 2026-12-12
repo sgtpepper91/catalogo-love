@@ -4,8 +4,8 @@ Catálogo e inventario del negocio en Lit, TypeScript, Vite y Firebase. El repos
 
 ## Acceso y operación
 
-- El catálogo está en [Firebase Hosting](https://tienda-virtual-68d1a.web.app/) y conserva enlaces de la forma `/products/:id`. Las consultas se abren en WhatsApp. La venta se registra de manera presencial.
-- El [panel](https://tienda-virtual-68d1a.web.app/admin) requiere Google y el permiso de administrador. La navegación pública no anuncia este acceso.
+- El [catálogo](https://tienda.hectorrlove.com/) conserva enlaces de la forma `/products/:id`. Las consultas se abren en WhatsApp. La venta se registra de manera presencial.
+- El [panel](https://tienda.hectorrlove.com/admin) requiere Google y el permiso de administrador. La navegación pública no anuncia este acceso.
 - Antes de vender un artículo migrado, entra a Inventario, selecciona Ajustar, registra la existencia física y explica el conteo. La disponibilidad anterior se conserva hasta este primer conteo. Actualiza el costo inicial en Productos.
 - Cada variante tiene su inventario. Las entradas suman piezas y los conteos fijan el total. Los productos nuevos se guardan ocultos salvo que marques Publicar. Una categoría archivada o inactiva retira sus productos del catálogo.
 - Las ventas de contado admiten público general. El crédito exige cliente. Los abonos se aplican al saldo global. Las devoluciones restituyen unidades y primero reducen la deuda. El excedente es un reembolso que se entrega en persona. El sistema solo registra el importe.
@@ -53,13 +53,29 @@ corepack pnpm run migrate --legacy=/ruta/resultado.json
 
 Para incorporar un respaldo del inventario anterior, revisa primero la simulación y agrega `--apply` únicamente cuando corresponda. El importador admite el JSON de categoria, productos, clientes, ventas, detalleVentas y pagos. Verifica claves, subtotales, pagos repetidos y saldo por cliente. Considera las ventas históricas cargos al cliente y las existencias un conteo final. Deja los artículos históricos ocultos. No importa devoluciones sin correspondencia definida. Mantén los respaldos de `secrets/pre-shop-*.json` fuera del control de versiones.
 
-## Publicación
+## Ramas y publicación
 
-El destino es `tienda-virtual-68d1a`. Ejecuta las pruebas y la compilación antes de desplegar. Para cambios aislados del sitio basta con publicar Hosting.
+El trabajo diario parte de `develop`, la rama predeterminada. Abre los pull requests de cambios hacia esa rama. Para publicar, revisa la vista previa y abre un pull request de `develop` a `main`. Conserva el historial al integrar las dos ramas.
+
+| Evento | Qué ejecuta [GitHub Actions](https://github.com/sgtpepper91/catalogo-love/actions) |
+| --- | --- |
+| Pull request a `develop` o `main` | Valida los workflows, instala con archivos de bloqueo, compila y ejecuta pruebas unitarias, emuladores y Chrome sin credenciales de despliegue. |
+| Push a `develop` | Tras validar, publica el sitio en el canal `develop` de Firebase Hosting. La URL aparece en el registro del despliegue y caduca 30 días después de la última publicación. |
+| Push a `main` con cambios del sitio | Publica la compilación verificada en producción y después crea una etiqueta UTC `vAAAAMMDDhhmmss` para el commit publicado. Cambios exclusivos de documentación o workflows no publican el sitio. |
+
+La [vista previa de develop](https://tienda-virtual-68d1a--develop-7ebwyxf0.web.app/) consulta el catálogo real de `tienda-virtual-68d1a`. El workflow no añade el dominio temporal a los orígenes autorizados para iniciar sesión con Google. Prueba ventas, devoluciones y cambios de inventario en los emuladores para evitar afectar el negocio. La separación entre ramas es una convención del equipo mientras GitHub no permita activar reglas de protección en este repositorio privado.
+
+Los parámetros `VITE_*` de `.env.example` se configuran en los secretos de Actions y se incorporan al sitio público. Solo los flujos de push de Hosting pueden solicitar credenciales temporales mediante OpenID Connect. Ambos usan la misma identidad de publicación, por lo que los cambios en `.github/` requieren especial revisión. No se necesita la clave administrativa en GitHub.
+
+El workflow de seguridad informa sobre las dependencias en cada push a estas ramas, en los pull requests y semanalmente. Los avisos se muestran en el resumen sin bloquear el despliegue. Activa la variable `ENABLE_CODEQL=true` únicamente si el repositorio privado tiene habilitado GitHub Code Security.
+
+## Cambios del backend
+
+Las funciones y reglas se publican por separado tras validar su compatibilidad con el sitio. Los workflows no ejecutan migraciones.
 
 ```sh
 firebase deploy --project tienda-virtual-68d1a --only functions:shopCommand,functions:catalogPhoto
-firebase deploy --project tienda-virtual-68d1a --only database,storage,hosting
+firebase deploy --project tienda-virtual-68d1a --only database,storage
 ```
 
-El subdominio previsto es `tienda.hectorrlove.com`. Firebase Hosting solicita el CNAME `tienda` hacia `tienda-virtual-68d1a.web.app` con proxy DNS desactivado en Cloudflare. Comprueba el certificado y el inicio de sesión al activarlo. Ante una incidencia, restaura la versión previa desde Hosting junto con las reglas compatibles. Conserva los movimientos nuevos y concilia los cambios antes de restaurar datos.
+El CNAME `tienda` apunta a `tienda-virtual-68d1a.web.app` con proxy DNS desactivado en Cloudflare. Ante una incidencia, restaura la versión previa desde Hosting junto con las reglas compatibles. Conserva los movimientos nuevos y concilia los cambios antes de restaurar datos.
