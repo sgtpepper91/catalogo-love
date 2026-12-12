@@ -72,6 +72,53 @@ test('evita ajustes obsoletos, ventas sin cliente y precios manipulados', () => 
   assert.throws(() => command(shop, 'sale', { items: [{ ...line, price: 0 }] }), /precio/);
   assert.throws(() => command(shop, 'sale', { items: [line, line] }), /insuficientes/);
 });
+test('da de alta un producto con existencias por variante en un movimiento inicial', () => {
+  const before = setup();
+  const product = { name: 'Camisa', categoryId: 'ropa', price: 1500, cost: 800, visible: true };
+  const small = { id: 'small', size: 'Chica', stock: 0 };
+  const large = { id: 'large', size: 'Grande', stock: 1 };
+  assert.throws(
+    () => command(before, 'product', { ...product, variants: [{ id: 'small' }] }),
+    /cantidad|importe/i,
+  );
+  assert.throws(
+    () => command(before, 'product', { ...product, variants: [small] }),
+    /al menos una unidad/,
+  );
+  const single = command(before, 'product', { ...product, variants: [large] }, 'shirt');
+  assert.equal(single.private.products.shirt.variants.large.stock, 1);
+  const shop = command(before, 'product', { ...product, variants: [small, large] }, 'shirt');
+  assert.equal(shop.private.products.shirt.variants.small.stock, 0);
+  assert.equal(shop.private.products.shirt.variants.large.stock, 1);
+  assert.equal(shop.private.inventoryMovements.shirt_1.reason, 'Conteo inicial');
+  assert.equal(shop.private.inventoryMovements.shirt_1.delta, 1);
+  assert.equal(shop.public.products.shirt.available, true);
+  assert.deepEqual(
+    shop.public.products.shirt.variants.map((v) => v.available),
+    [false, true],
+  );
+});
+test('clasifica los ajustes de existencias sin pedir motivo', () => {
+  const target = { productId: 'p', variantId: 'main' };
+  const count = { ...target, mode: 'count' };
+  let shop = command(prepare(catalog).shop, 'stock', { ...count, expected: null, quantity: 1 }, 'count');
+  shop = command(shop, 'stock', { ...count, expected: 1, quantity: 0 }, 'correction');
+  assert.equal(shop.public.products.p.available, false);
+  shop = command(shop, 'stock', { ...target, mode: 'entry', expected: 0, quantity: 2 }, 'entry');
+  assert.equal(shop.public.products.p.available, true);
+  assert.deepEqual(
+    Object.values(shop.private.inventoryMovements).map(({ reason, delta, stock }) => [
+      reason,
+      delta,
+      stock,
+    ]),
+    [
+      ['Conteo inicial', 1, 1],
+      ['Ajuste por conteo', -1, 0],
+      ['Entrada de mercancía', 2, 2],
+    ],
+  );
+});
 test('registra un saldo inicial privado y permite abonarlo sin generar una venta', () => {
   const before = setup();
   const data = { name: 'Elena', openingBalance: 12345 };
