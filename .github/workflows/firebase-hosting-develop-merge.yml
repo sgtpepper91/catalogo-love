@@ -3,6 +3,9 @@ name: Firebase Hosting · develop
 on:
   push:
     branches: [develop]
+    paths-ignore:
+      - '**/*.md'
+      - '.github/**'
 
 concurrency:
   group: hosting-develop
