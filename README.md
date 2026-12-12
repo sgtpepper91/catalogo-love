@@ -6,8 +6,9 @@ Catálogo e inventario del negocio en Lit, TypeScript, Vite y Firebase. El repos
 
 - El [catálogo](https://tienda.hectorrlove.com/) conserva enlaces de la forma `/products/:id`. Las consultas se abren en WhatsApp. La venta se registra de manera presencial.
 - El [panel](https://tienda.hectorrlove.com/admin) requiere Google y el permiso de administrador. La navegación pública no anuncia este acceso.
-- Antes de vender un artículo migrado, entra a Inventario, selecciona Ajustar, registra la existencia física y explica el conteo. La disponibilidad anterior se conserva hasta este primer conteo. Actualiza el costo inicial en Productos.
-- Cada variante tiene su inventario. Las entradas suman piezas y los conteos fijan el total. Los productos nuevos se guardan ocultos salvo que marques Publicar. Una categoría archivada o inactiva retira sus productos del catálogo.
+- Antes de vender un artículo migrado, entra a Inventario, selecciona Ajustar y registra la existencia física. La disponibilidad anterior se conserva hasta este primer conteo. Actualiza el costo inicial en Productos.
+- En Productos, captura las existencias iniciales por variante y registra al menos una unidad para guardar. En Inventario, las entradas suman piezas y los conteos fijan el total. El historial registra el tipo de movimiento automáticamente.
+- El catálogo muestra los productos publicados que tienen existencias y pertenecen a una categoría activa. Al agotarse la última unidad, el producto se oculta hasta que vuelva a haber existencias.
 - Las ventas de contado admiten público general. El crédito exige cliente. Los abonos se aplican al saldo global. Las devoluciones restituyen unidades y primero reducen la deuda. El excedente es un reembolso que se entrega en persona. El sistema solo registra el importe.
 - Los indicadores del día y del mes muestran ventas brutas en horario de Ciudad de México. Los importes se almacenan en centavos. Archivar conserva las referencias del historial.
 
