@@ -178,6 +178,10 @@ export function applyCommand(shop, command, uid, now, digest) {
         if (!old) initial.push([variantId, integer(v.stock, 0, 1e7)]);
       }
       check(
+        d.id || initial.some(([, stock]) => stock > 0),
+        'Registra al menos una unidad para dar de alta el producto.',
+      );
+      check(
         Object.keys(prior?.variants ?? {}).every((k) => variants[k]),
         'Conserva las variantes existentes para mantener su historial.',
       );
@@ -207,14 +211,12 @@ export function applyCommand(shop, command, uid, now, digest) {
       check((v.stock ?? null) === d.expected, 'Las existencias cambiaron. Revisa el conteo.');
       const count = d.mode === 'count';
       check(count || n > 0, 'La entrada debe ser positiva.');
-      move(
-        d.productId,
-        d.variantId,
-        count ? n - (v.stock ?? 0) : n,
-        (count ? 'Conteo: ' : 'Entrada: ') + text(d.reason, true),
-        0,
-        count,
-      );
+      const reason = count
+        ? v.stock == null
+          ? 'Conteo inicial'
+          : 'Ajuste por conteo'
+        : 'Entrada de mercancía';
+      move(d.productId, d.variantId, count ? n - (v.stock ?? 0) : n, reason, 0, count);
       break;
     }
     case 'sale': {

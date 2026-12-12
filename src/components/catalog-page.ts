@@ -4,7 +4,6 @@ import {
   ArrowLeft,
   ArrowUpRight,
   ChevronRight,
-  Check,
   MessageCircle,
   Search,
   Star,
@@ -48,7 +47,6 @@ export class CatalogPage extends View {
   @state() private failed = false;
   @state() private category = '';
   @state() private query = '';
-  @state() private only = false;
   private stop?: () => void;
   connectedCallback() {
     super.connectedCallback();
@@ -74,17 +72,18 @@ export class CatalogPage extends View {
   private catalog({ products = {}, categories = {} }: Catalog) {
     if (location.pathname.startsWith('/products/')) {
       const id = location.pathname.slice(10);
-      const p = Object.hasOwn(products, id) ? products[id] : null;
-      if (p) document.title = p.name + ' · Tienda LoVe';
+      const product = Object.hasOwn(products, id) ? products[id] : undefined;
+      const p = product?.available ? product : undefined;
+      document.title = p ? p.name + ' · Tienda LoVe' : 'Producto no disponible · Tienda LoVe';
       return html`<a class="back" href="/">${icon(ArrowLeft)} Volver al catálogo</a>
-        ${p ? this.card(id, p, true, true) : notice('Este producto ya no está publicado.')}`;
+        ${p ? this.card(id, p, true, true) : notice('Este producto no está disponible por el momento.')}`;
     }
     const query = normalize(this.query.trim());
     const list = Object.entries(products)
       .filter(
         ([, p]) =>
+          p.available &&
           (!this.category || p.categoryId === this.category) &&
-          (!this.only || p.available) &&
           normalize(
             [
               p.name,
@@ -92,7 +91,7 @@ export class CatalogPage extends View {
               p.description,
               p.material,
               p.scent,
-              ...p.variants.flatMap((v) => [v.color, v.size]),
+              ...p.variants.filter((v) => v.available).flatMap((v) => [v.color, v.size]),
             ].join(' '),
           ).includes(query),
       )
@@ -112,30 +111,27 @@ export class CatalogPage extends View {
       <div class="tabs" role="group" aria-label="Categorías">
         ${[['', 'Todo'], ...categoriesList.map(([id, c]) => [id, c.name])].map(([id, name]) => html`<button class="chip" aria-pressed=${this.category === id} @click=${() => (this.category = id)}>${icon(id ? symbols[id] || Tag : LayoutGrid, 17)}${name}</button>`)}
       </div>
-      <div class="row apart results">
+      <div class="results">
         <span aria-live="polite">${list.length} ${list.length === 1 ? 'producto' : 'productos'}</span>
-        <label class="check"
-          ><input type="checkbox" .checked=${this.only} @change=${() => (this.only = !this.only)} /> Solo
-          disponibles</label
-        >
       </div>
       ${
         list.length
           ? html`<div class=${list.length === 1 ? 'single' : 'product-grid'}>
               ${list.map(([id, p]) => this.card(id, p, list.length === 1, false))}
             </div>`
-          : html`<div class="empty">
-              No encontramos productos para esta búsqueda.<br /><button
-                class="outline"
-                @click=${() => {
-                  this.only = false;
-                  this.query = '';
-                  this.category = '';
-                }}
-              >
-                ${icon(X)} Limpiar filtros
-              </button>
-            </div>`
+          : query || this.category
+            ? html`<div class="empty">
+                No encontramos productos para esta búsqueda.<br /><button
+                  class="outline"
+                  @click=${() => {
+                    this.query = '';
+                    this.category = '';
+                  }}
+                >
+                  ${icon(X)} Limpiar filtros
+                </button>
+              </div>`
+            : notice('Por el momento no hay productos disponibles.')
       }`;
   }
   private card(id: string, p: PublicProduct, wide: boolean, detail: boolean) {
@@ -150,18 +146,13 @@ export class CatalogPage extends View {
           ${this.data?.categories?.[p.categoryId]?.name}${p.brand ? ' · ' + p.brand : ''}
         </div>
         <h2><a href=${detail ? nothing : url}>${p.name}</a></h2>
-        <div class="row">
-          <strong class="price">${money(p.price)}</strong>
-          <span class=${'badge ' + (p.available ? 'good' : '')}>
-            ${p.available ? icon(Check, 14) : nothing}${p.available ? 'Disponible' : 'Agotado'}</span
-          >
-        </div>
+        <strong class="price">${money(p.price)}</strong>
         ${
           wide
             ? html`
                 ${p.description ? html`<p>${p.description}</p>` : nothing}
                 <div class="variants">
-                  ${p.variants.map((v) => ([v.size, v.color].some(Boolean) ? html`<span class="badge">${[v.size, v.color].filter(Boolean).join(' · ')}${v.available ? '' : ' · Agotado'}</span>` : nothing))}
+                  ${p.variants.filter((v) => v.available && (v.size || v.color)).map((v) => html`<span class="badge">${[v.size, v.color].filter(Boolean).join(' · ')}</span>`)}
                 </div>
                 ${
                   detail

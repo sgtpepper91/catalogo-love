@@ -185,8 +185,7 @@ export class ShopEditor extends View {
               <option value="entry" ?disabled=${v?.stock == null}>Entrada de mercancía</option>
             </select></label
           >
-          ${field(this.mode === 'count' ? 'Existencia final' : 'Unidades recibidas', 'quantity', '', 'number', true)}
-          ${field('Motivo', 'reason', '', 'text', true)}`;
+          ${field(this.mode === 'count' ? 'Existencia final' : 'Unidades recibidas', 'quantity', '', 'number', true)}`;
       }
     }
   }
@@ -207,6 +206,25 @@ export class ShopEditor extends View {
         >
         ${field('Costo (MXN)', 'cost', p ? p.cost / 100 : 0, 'money', true)}
         ${field('Precio (MXN)', 'price', p ? p.price / 100 : '', 'money', true)}
+      </div>
+      <h3>${p ? 'Variantes' : 'Existencias por variante'}</h3>
+      ${repeat(
+        this.variants,
+        (k) => k,
+        (k) => {
+          const v = p?.variants[k];
+          return html`<div class="variant-line">
+            ${v ? html`<small>Existencias<br />${v.stock ?? 'Por contar'}</small>` : field('Existencias iniciales', 'stock' + k, '', 'number', true)}
+            ${field('Talla / medida', 'size' + k, v?.size)}${field('Color', 'color' + k, v?.color)}
+            ${!v && this.variants.length > 1 ? html`<button class="link" type="button" aria-label="Quitar variante" @click=${() => (this.variants = this.variants.filter((v) => v !== k))}>${icon(X)}</button>` : nothing}
+          </div>`;
+        },
+      )}
+      <button type="button" class="outline" @click=${() => (this.variants = [...this.variants, uid()])}>
+        ${icon(Plus)} Agregar variante
+      </button>
+      ${p ? html`<small>Actualiza las existencias de variantes guardadas en Inventario.</small>` : nothing}
+      <div class="pair">
         ${field('Marca', 'brand', p?.brand)}${field('Material', 'material', p?.material)}${field('Aroma', 'scent', p?.scent)}
       </div>
       <label
@@ -231,24 +249,7 @@ ${p?.description || ''}</textarea>
       ${p?.photo ? toggle('Quitar fotografía actual', 'remove') : nothing}
       <div class="row">
         ${toggle('Publicar en catálogo', 'visible', p?.visible)}${toggle('Destacar', 'featured', p?.featured)}
-      </div>
-      <h3>Variantes</h3>
-      ${repeat(
-        this.variants,
-        (k) => k,
-        (k) => {
-          const v = p?.variants[k];
-          return html`<div class="variant-line">
-            ${field('Talla / medida', 'size' + k, v?.size)}${field('Color', 'color' + k, v?.color)}
-            ${v ? html`<small>Existencias<br />${v.stock ?? 'Por contar'}</small>` : field('Inicial', 'stock' + k, 0, 'number', true)}
-            ${!v && this.variants.length > 1 ? html`<button class="link" type="button" aria-label="Quitar variante" @click=${() => (this.variants = this.variants.filter((v) => v !== k))}>${icon(X)}</button>` : nothing}
-          </div>`;
-        },
-      )}
-      <button type="button" class="outline" @click=${() => (this.variants = [...this.variants, uid()])}>
-        ${icon(Plus)} Agregar variante
-      </button>
-      ${p ? html`<small>Actualiza las existencias de variantes guardadas en Inventario.</small>` : nothing}`;
+      </div>`;
   }
   private clients(payment: boolean) {
     return html`<label
@@ -378,6 +379,20 @@ ${p?.description || ''}</textarea>
           active: f.has('active'),
         };
       case 'product': {
+        const p = this.product;
+        const variants = this.variants.map((k) => {
+          const details = { id: k, size: value('size' + k), color: value('color' + k) };
+          if (p?.variants[k]) return details;
+          const input = value('stock' + k);
+          const stock = Number(input);
+          if (!input || !Number.isInteger(stock) || stock < 0 || stock > 1e7) {
+            throw new Error('Indica una cantidad entera de existencias para cada variante nueva.');
+          }
+          return { ...details, stock };
+        });
+        if (!p && !variants.some((v) => 'stock' in v && v.stock > 0)) {
+          throw new Error('Registra al menos una unidad para dar de alta el producto.');
+        }
         const file = f.get('image') as File;
         if (file.size && !this.uploaded) this.uploaded = await upload(file);
         return {
@@ -393,12 +408,7 @@ ${p?.description || ''}</textarea>
           scent: value('scent'),
           visible: f.has('visible'),
           featured: f.has('featured'),
-          variants: this.variants.map((k) => ({
-            id: k,
-            size: value('size' + k),
-            color: value('color' + k),
-            stock: Number(value('stock' + k)),
-          })),
+          variants,
         };
       }
       case 'sale':
@@ -416,7 +426,6 @@ ${p?.description || ''}</textarea>
           productId,
           variantId,
           quantity: Number(value('quantity')),
-          reason: value('reason'),
           mode: value('mode'),
           expected: this.option(this.selection)?.stock ?? null,
         };

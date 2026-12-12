@@ -309,31 +309,6 @@ input[type='checkbox'] {
   margin: 28px 0 18px;
   padding-top: 22px;
 }
-.results input {
-  appearance: none;
-  width: 34px;
-  height: 20px;
-  border: 0;
-  background: #c4cec7;
-  border-radius: 30px;
-  padding: 3px;
-  cursor: pointer;
-}
-.results input:before {
-  content: '';
-  display: block;
-  background: white;
-  border-radius: 100%;
-  width: 14px;
-  height: 14px;
-  transition: transform 0.15s;
-}
-.results input:checked {
-  background: var(--green);
-}
-.results input:checked:before {
-  transform: translateX(14px);
-}
 .product-grid {
   display: grid;
   gap: 22px;
@@ -669,7 +644,7 @@ fieldset {
   align-items: end;
 }
 .variant-line {
-  grid-template-columns: 1fr 1fr 0.8fr auto;
+  grid-template-columns: 0.8fr 1fr 1fr auto;
 }
 .sale-line {
   grid-template-columns: 1fr 92px auto;
@@ -869,9 +844,6 @@ dialog .error {
   .pair,
   .sale-line {
     gap: 8px;
-  }
-  .variant-line {
-    grid-template-columns: 1fr 1fr 0.8fr auto;
   }
   .variant-line label,
   .sale-line label {
