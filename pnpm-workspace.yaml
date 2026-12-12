@@ -2,3 +2,5 @@ allowBuilds:
   '@firebase/util': true
   esbuild: true
   protobufjs: true
+minimumReleaseAgeExclude:
+  - lucide@1.90.0
