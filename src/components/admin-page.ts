@@ -80,6 +80,7 @@ const table = (headers: string[], rows: Cell[][]) =>
     : notice('Sin registros para mostrar');
 const summary = (db: Shop) =>
   [
+    ...byDate(db.openingBalances).map(([id, m]) => ({ ...m, label: 'Saldo inicial', id })),
     ...byDate(db.sales).map(([id, s]) => ({
       ...s,
       label: s.credit ? 'Venta a crédito' : 'Venta de contado',

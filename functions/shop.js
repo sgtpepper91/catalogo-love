@@ -70,6 +70,7 @@ export function applyCommand(shop, command, uid, now, digest) {
     'categories',
     'products',
     'customers',
+    'openingBalances',
     'sales',
     'payments',
     'returns',
@@ -138,8 +139,15 @@ export function applyCommand(shop, command, uid, now, digest) {
       save(db.categories, { name, order: integer(d.order), active: d.active === true });
       break;
     }
-    case 'customer': {
-      const balance = db.customers[id]?.balance ?? 0;
+    case 'customer':
+    case 'customerWithOpeningBalance': {
+      const withOpeningBalance = type === 'customerWithOpeningBalance';
+      check(
+        !withOpeningBalance || !d.id,
+        'El saldo inicial solo se puede registrar al dar de alta al cliente.',
+      );
+      const openingBalance = withOpeningBalance ? integer(d.openingBalance, 1) : 0;
+      const balance = db.customers[id]?.balance ?? openingBalance;
       check(!d.archived || !balance, 'Hay un saldo pendiente.');
       save(db.customers, {
         name: text(d.name, true),
@@ -147,6 +155,9 @@ export function applyCommand(shop, command, uid, now, digest) {
         email: text(d.email),
         balance,
       });
+      if (openingBalance) {
+        db.openingBalances[id] = { ...event, customerId: id, amount: openingBalance };
+      }
       break;
     }
     case 'product': {

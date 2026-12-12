@@ -7,7 +7,11 @@ import type { Action } from '../models/catalog';
 const functions = getFunctions(app);
 if (emulate) connectFunctionsEmulator(functions, '127.0.0.1', 5001);
 const command = httpsCallable(functions, 'shopCommand');
-export async function submit(type: Action, data: object, requestId: string) {
+export async function submit(
+  type: Action | 'customerWithOpeningBalance',
+  data: object,
+  requestId: string,
+) {
   await command({ type, data, requestId });
 }
 export async function upload(file: File) {
